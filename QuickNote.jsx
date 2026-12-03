@@ -32,7 +32,7 @@ export default function QuickNote({ unit: unitProp, units = [], date, bookings, 
     e.preventDefault()
     const note = text.trim()
     if (!unit) return setErr('Choisissez le logement.')
-    if (!start || start < today()) return setErr('Choisissez un jour à partir d\'aujourd\'hui.')
+    if (!start) return setErr("Choisissez le jour d'arrivée.")
     if (!note) return setErr('Écrivez quelques mots : un nom, un courtier, une remarque…')
     setErr('')
     setBusy(true)
@@ -73,7 +73,7 @@ export default function QuickNote({ unit: unitProp, units = [], date, bookings, 
           </label>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-slate-700">Jour d'arrivée</span>
-            <input className="input" type="date" min={today()} value={pickDate} onChange={(e) => { setPickDate(e.target.value); setNights(1) }} />
+            <input className="input" type="date" value={pickDate} onChange={(e) => { setPickDate(e.target.value); setNights(1) }} />
           </label>
         </div>
       )}
