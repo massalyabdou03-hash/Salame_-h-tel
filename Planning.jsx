@@ -105,7 +105,18 @@ export default function Planning({ units, bookings, onFree, onOpen }) {
                 items.push(<div key={d} style={{ gridColumn: i + 2, gridRow: 1 }} className="border-l border-slate-100 bg-amber-100/70" />)
                 i++
               } else if (d < t) {
-                items.push(<div key={d} style={{ gridColumn: i + 2, gridRow: 1 }} className="border-l border-slate-100 bg-slate-50" />)
+                // Jour passé : on peut quand même y noter une réservation oubliée
+                items.push(
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => onFree(u, d)}
+                    aria-label={`${u.name}, ${longDate(d)} (jour passé). Noter une réservation oubliée`}
+                    title={`Jour passé — noter une réservation oubliée le ${longDate(d)}`}
+                    style={{ gridColumn: i + 2, gridRow: 1 }}
+                    className="h-10 border-l border-slate-100 bg-slate-50 transition-colors hover:bg-amber-50"
+                  />
+                )
                 i++
               } else {
                 items.push(

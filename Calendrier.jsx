@@ -164,9 +164,9 @@ export function DayPanel({ bookings, day, onNew, onArrive, onLeave }) {
             {ev.occupied} logement{ev.occupied > 1 ? 's' : ''} occupé{ev.occupied > 1 ? 's' : ''} cette nuit-là
           </p>
         </div>
-        {onNew && !isPast && (
-          <button type="button" className="btn btn-primary" onClick={() => onNew(day)}>
-            <Plus size={16} /> Nouvelle réservation à cette date
+        {onNew && (
+          <button type="button" className={isPast ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => onNew(day)}>
+            <Plus size={16} /> {isPast ? 'Noter une réservation oubliée' : 'Nouvelle réservation à cette date'}
           </button>
         )}
       </div>

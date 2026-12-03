@@ -63,6 +63,8 @@ export default function QuickBooking({ unit: unitProp, units = [], date, booking
     .sort()[0]
   const max = next ? nightsBetween(start, next) : 60
   const end = start ? addDays(start, nights) : ''
+  // Jour d'arrivée déjà passé : réservation oubliée que l'on note en retard
+  const late = !editing && Boolean(start) && start < today()
   const price = Number(unit?.price_per_night || 0)
   const byDefault = nights * price
   const total = amount !== '' ? Number(amount) : byDefault
@@ -87,7 +89,6 @@ export default function QuickBooking({ unit: unitProp, units = [], date, booking
     setErr('')
     if (!isHold && !name.trim()) return setErr('Écrivez le nom du client, ou choisissez un courtier pour bloquer seulement le logement.')
     if (!unit) return setErr('Choisissez le logement.')
-    if (!editing && (!start || start < today())) return setErr("Choisissez un jour à partir d'aujourd'hui.")
     if (!start) return setErr("Choisissez le jour d'arrivée.")
     if (!isHold && !(total >= 0)) return setErr('Le montant doit être un nombre positif.')
     const paid = isHold ? 0 : Number(advance || 0)
@@ -120,6 +121,11 @@ export default function QuickBooking({ unit: unitProp, units = [], date, booking
     const payload = isHold
       ? { unit_id: unit.id, check_in: start, check_out: end, payment_mode: PAY_MODES[0], total_amount: 0, advance: 0 }
       : { unit_id: unit.id, check_in: start, check_out: end, payment_mode: payMode, total_amount: total, advance: paid, note: note.trim() || null }
+    // Réservation oubliée, notée après coup : le client est déjà arrivé (et parti si le séjour est fini)
+    if (late && !isHold) {
+      payload.checked_in_at = `${start}T12:00:00+00:00`
+      if (end <= today()) payload.checked_out_at = `${end}T12:00:00+00:00`
+    }
     if (!locked) {
       payload.broker_id = brokerId ? Number(brokerId) : null
       payload.commission_amount = comm
@@ -184,8 +190,15 @@ export default function QuickBooking({ unit: unitProp, units = [], date, booking
 
       {(picking || editing || prefill) && (
         <Field label="Jour d'arrivée">
-          <input className="input" type="date" min={editing ? undefined : today()} value={start} onChange={(e) => { setStart(e.target.value); setNights(1) }} />
+          <input className="input" type="date" value={start} onChange={(e) => { setStart(e.target.value); setNights(1) }} />
         </Field>
+      )}
+
+      {late && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <b>Réservation oubliée ?</b> Ce jour est déjà passé : la réservation sera notée avec l'arrivée du client le {longDate(start)}
+          {end <= today() ? ` et son départ le ${longDate(end)}.` : '.'}
+        </p>
       )}
 
       <div className="space-y-3 rounded-xl border border-dashed border-slate-300 p-3">
