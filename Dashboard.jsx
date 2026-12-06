@@ -16,7 +16,7 @@ import Caisse from './Caisse'
 const BADGE = { occupe: 'bg-red-100 text-red-800', disponible: 'bg-emerald-100 text-emerald-800', maintenance: 'bg-amber-100 text-amber-800' }
 const LABEL = { occupe: 'Occupé', disponible: 'Libre', maintenance: 'En maintenance' }
 
-// Bloc replié par défaut : on touche le titre pour l'ouvrir (garde l'Accueil court)
+export // Bloc replié par défaut : on touche le titre pour l'ouvrir (garde l'Accueil court)
 function Fold({ title, hint, children }) {
   return (
     <details className="group card !p-0">
@@ -32,160 +32,11 @@ function Fold({ title, hint, children }) {
   )
 }
 
-// ---------- Historique ----------
-// Ce qui a été enregistré un jour donné : nouvelles réservations et dépenses, avec heure et date
-function DayHistory({ bookings, expenses }) {
-  const [day, setDay] = useState(today())
-
-  const events = [
-    ...bookings.filter((b) => dakarDay(b.created_at) === day).map((b) => ({ id: `b${b.id}`, at: b.created_at, b })),
-    ...expenses.filter((e) => dakarDay(e.created_at) === day).map((e) => ({ id: `e${e.id}`, at: e.created_at, e })),
-    ...bookings.filter((b) => b.checked_in_at && dakarDay(b.checked_in_at) === day).map((b) => ({ id: `i${b.id}`, at: b.checked_in_at, s: b, out: false })),
-    ...bookings.filter((b) => b.checked_out_at && dakarDay(b.checked_out_at) === day).map((b) => ({ id: `o${b.id}`, at: b.checked_out_at, s: b, out: true })),
-  ].sort((x, y) => new Date(y.at) - new Date(x.at))
-
-  const fresh = events.filter((x) => x.b && x.b.status !== 'annulee' && !isContract(x.b))
-  const booked = fresh.reduce((sum, x) => sum + Number(x.b.total_amount), 0)
-  const spent = events.filter((x) => x.e).reduce((sum, x) => sum + Number(x.e.amount), 0)
-
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
-        <Field label="Choisir un jour" className="min-w-0">
-          <input className="input min-w-0" type="date" value={day} max={today()} onChange={(e) => setDay(e.target.value || today())} />
-        </Field>
-        <div className="space-y-0.5 text-sm sm:text-right">
-          <p>Nouvelles réservations : <b>{fresh.length}</b></p>
-          <p>Montant : <b>{fcfa(booked)}</b></p>
-          <p>Dépenses du jour : <b className="text-red-700">{fcfa(spent)}</b></p>
-        </div>
-      </div>
-
-      {events.length === 0 && <p className="text-sm text-slate-500">Rien n'a été enregistré ce jour-là.</p>}
-
-      <ul className="max-h-[34rem] divide-y overflow-y-auto">
-        {events.map((x) => (
-          <li key={x.id} className="flex items-start gap-3 py-2 text-sm">
-            <div className="w-16 shrink-0 text-xs text-slate-500">
-              <p className="font-semibold text-slate-700">{dakarTime(x.at)}</p>
-              <p>{dakarDate(x.at)}</p>
-            </div>
-            {x.s ? (
-              <div className="min-w-0 flex-1">
-                <p className="flex items-start gap-1 font-semibold">
-                  {x.out ? <LogOut size={14} className="mt-0.5 shrink-0 text-amber-600" /> : <LogIn size={14} className="mt-0.5 shrink-0 text-emerald-600" />}
-                  <span className="min-w-0 break-words">{x.out ? 'Départ' : 'Arrivée'} — {x.s.units?.name} · {clientName(x.s)}</span>
-                </p>
-                <p className="text-xs text-slate-500">Séjour du {fdate(x.s.check_in)} au {fdate(x.s.check_out)}</p>
-              </div>
-            ) : x.b ? (
-              <>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-start gap-1 font-semibold"><CalendarPlus size={14} className="mt-0.5 shrink-0 text-salam-600" />
-                    <span className="min-w-0 break-words">Réservation — {x.b.units?.name} · {clientName(x.b)}</span>
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Du {fdate(x.b.check_in)} au {fdate(x.b.check_out)} · {x.b.nights} nuit{x.b.nights > 1 ? 's' : ''} · avance {fcfa(x.b.advance)}
-                    {x.b.status === 'annulee' && <span className="text-red-700"> · annulée</span>}
-                  </p>
-                </div>
-                <b className="shrink-0">{fcfa(x.b.total_amount)}</b>
-              </>
-            ) : (
-              <>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-start gap-1 font-semibold"><TrendingDown size={14} className="mt-0.5 shrink-0 text-red-700" />
-                    <span className="min-w-0 break-words">Dépense — {x.e.category}{x.e.units?.name && ` — ${x.e.units.name}`}</span>
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {x.e.description}
-                    {x.e.spent_on !== day && `${x.e.description ? ' · ' : ''}dépense du ${fdate(x.e.spent_on)}`}
-                  </p>
-                </div>
-                <b className="shrink-0 text-red-700">− {fcfa(x.e.amount)}</b>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-// Réservations passées : terminées (ou annulées), avec filtre par mois d'arrivée
-function PastBookings({ bookings }) {
-  const t = today()
-  const [month, setMonth] = useState('')
-  const [kind, setKind] = useState('terminee')
-  const [limit, setLimit] = useState(15)
-
-  const rows = bookings.filter((b) => {
-    const st = stageOf(b, t)
-    const past = kind === 'all' ? st === 'terminee' || st === 'annulee' : st === kind
-    return past && (!month || b.check_in.startsWith(month))
-  })
-  const counted = rows.filter((b) => b.status !== 'annulee' && !isContract(b))
-  const total = counted.reduce((sum, b) => sum + Number(b.total_amount), 0)
-  const unpaid = counted.reduce((sum, b) => sum + Number(b.total_amount) - Number(b.advance), 0)
-
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 items-end gap-3">
-        <Field label="Afficher" className="min-w-0">
-          <select className="input min-w-0" value={kind} onChange={(e) => { setKind(e.target.value); setLimit(15) }}>
-            <option value="terminee">Terminées</option>
-            <option value="annulee">Annulées</option>
-            <option value="all">Terminées et annulées</option>
-          </select>
-        </Field>
-        <Field label="Mois d'arrivée" className="min-w-0">
-          <input className="input min-w-0" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setLimit(15) }} />
-        </Field>
-        <div className="col-span-2 text-sm">
-          <p>{rows.length} réservation{rows.length > 1 ? 's' : ''} · Total <b>{fcfa(total)}</b></p>
-          {unpaid > 0 && <p className="text-red-700">Restes impayés : <b>{fcfa(unpaid)}</b></p>}
-        </div>
-      </div>
-
-      {rows.length === 0 && <Empty>Aucune réservation pour ce choix.</Empty>}
-
-      <ul className="space-y-2">
-        {rows.slice(0, limit).map((b) => {
-          const st = stageOf(b, t)
-          const rest = Number(b.total_amount) - Number(b.advance)
-          return (
-            <li key={b.id} className="card flex items-center justify-between gap-3 !p-3">
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{b.units?.name} — {clientName(b)}</p>
-                <p className="text-xs text-slate-500">{fdate(b.check_in)} → {fdate(b.check_out)} · {b.nights} nuit{b.nights > 1 ? 's' : ''}{b.note ? ` · ${b.note}` : ''}</p>
-              </div>
-              <div className="shrink-0 space-y-0.5 text-right">
-                <p className="font-bold">{fcfa(b.total_amount)}</p>
-                {st !== 'annulee' && rest > 0 && <p className="text-xs text-red-700">reste {fcfa(rest)}</p>}
-                <Badge className={STAGE[st][1]}>{STAGE[st][0]}</Badge>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-
-      {rows.length > limit && (
-        <button type="button" className="btn btn-secondary w-full" onClick={() => setLimit(limit + 15)}>
-          Afficher plus ({rows.length - limit} restantes)
-        </button>
-      )}
-    </div>
-  )
-}
-
-export default function Dashboard({ data, reload, goNew, goBooking }) {
+export default function Dashboard({ data, info, reload, goNew, goBooking }) {
   const { units, bookings, expenses } = data
   const { toast, confirm } = useNotify()
   const { arrive, leave, settle } = useStayActions(reload)
   const t = today()
-  const month = t.slice(0, 7)
-  // Les contrats annuels (ex. auchan) sont payés à part : ils n'entrent pas dans les chiffres
-  const live = bookings.filter((b) => b.status !== 'annulee' && !isContract(b))
   const [form, setForm] = useState(null) // { booking } pour modifier, { date, unit_id } pour une nouvelle réservation
   const [sheetId, setSheetId] = useState(null)
   const [unitId, setUnitId] = useState(null) // fiche d'un logement, ouverte en touchant sa carte
@@ -217,13 +68,6 @@ export default function Dashboard({ data, reload, goNew, goBooking }) {
     reload()
   }
 
-  // Total des réservations = montant total des réservations non annulées dont l'arrivée tombe dans le mois
-  const revenue = live.filter((b) => b.check_in.startsWith(month)).reduce((s, b) => s + Number(b.total_amount), 0)
-  const spent = expenses.filter((e) => e.spent_on.startsWith(month)).reduce((s, e) => s + Number(e.amount), 0)
-  // Commissions des courtiers : même règle de mois (mois d'arrivée), réservations annulées exclues
-  const commissions = live.filter((b) => b.check_in.startsWith(month)).reduce((s, b) => s + Number(b.commission_amount || 0), 0)
-  const due = live.reduce((s, b) => s + (Number(b.total_amount) - Number(b.advance)), 0)
-  const net = revenue - spent - commissions
 
   const current = (u) => bookings.find((b) => b.unit_id === u.id && isActive(b, t))
   const statusOf = (u) => (u.status === 'maintenance' ? 'maintenance' : current(u) ? 'occupe' : 'disponible')
@@ -339,7 +183,7 @@ export default function Dashboard({ data, reload, goNew, goBooking }) {
         </Modal>
       )}
 
-      <Caisse payments={data.payments} bookings={bookings} expenses={expenses} start={data.settings?.caisse_debut} />
+      <Caisse payments={data.payments} bookings={bookings} expenses={expenses} start={data.settings?.caisse_debut} info={info} />
 
       <Section title="Aujourd'hui" hint="Qui arrive, qui part et qui est déjà sur place.">
         <DayPanel bookings={bookings} day={t} onArrive={arrive} onLeave={leave} />
@@ -352,16 +196,8 @@ export default function Dashboard({ data, reload, goNew, goBooking }) {
         <Planning units={units} bookings={bookings} onFree={(u, d) => { setSheetId(null); setQuick({ unit: u, date: d }) }} onOpen={(b) => setSheetId(b.id)} />
       </Section>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Stat label="Total des réservations du mois" value={fcfa(revenue)} Icon={Wallet} tone="green" />
-        <Stat label="Dépenses du mois" value={fcfa(spent)} Icon={TrendingDown} tone="red" />
-        <Stat label="Commissions des courtiers" value={fcfa(commissions)} hint="Pour les réservations du mois" Icon={Handshake} tone="amber" />
-        <Stat label="Gain du mois" value={fcfa(net)} hint="Réservations − dépenses − commissions" Icon={PiggyBank} tone={net >= 0 ? 'green' : 'red'} />
-        <Stat label="Logements occupés aujourd'hui" value={`${occupied} sur ${units.length}`} Icon={BedDouble} tone="gold" />
-        <Stat label="Reste à encaisser" value={fcfa(due)} hint="Sommes pas encore payées par les clients" Icon={Banknote} tone={due > 0 ? 'red' : 'green'} />
-      </div>
 
-      <Section title={`Logements (${occupied} occupé${occupied > 1 ? 's' : ''} sur ${units.length})`}>
+      <Fold title={`Logements (${occupied} occupé${occupied > 1 ? 's' : ''} sur ${units.length})`} hint="Fiche de chaque logement, mise en maintenance.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {units.map((u) => {
             const s = statusOf(u)
@@ -395,16 +231,8 @@ export default function Dashboard({ data, reload, goNew, goBooking }) {
             )
           })}
         </div>
-      </Section>
+      </Fold>
 
-      <div className="space-y-3">
-        <Fold title="Historique de la journée" hint="Ce qui a été enregistré ce jour-là, avec l'heure.">
-          <DayHistory bookings={bookings} expenses={expenses} />
-        </Fold>
-        <Fold title="Réservations passées" hint="Les séjours terminés ou annulés.">
-          <PastBookings bookings={bookings} />
-        </Fold>
-      </div>
     </div>
   )
 }

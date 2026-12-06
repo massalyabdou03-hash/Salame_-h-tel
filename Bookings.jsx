@@ -368,7 +368,7 @@ export default function Bookings({ data, reload, openDoc, startNew, onStarted, g
 
                       {rest > 0 && !contract && (
                         <button className="btn btn-success" onClick={() => settle(b)}>
-                          <Banknote size={16} /> Encaisser le solde
+                          <Banknote size={16} /> Encaisser un paiement
                         </button>
                       )}
 

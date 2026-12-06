@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LayoutDashboard, CalendarPlus, FileText, Users, Receipt, Handshake, Settings, LogOut, Hotel, MoreHorizontal } from 'lucide-react'
+import { LayoutDashboard, CalendarPlus, FileText, Users, Receipt, Handshake, Settings, LogOut, Hotel, MoreHorizontal, PiggyBank, Plus, X, Banknote } from 'lucide-react'
 import { supabase } from './supabase'
 import { GIE } from './utils'
 import { NotifyProvider, Field } from './ui'
@@ -12,10 +12,13 @@ import Courtiers from './Courtiers'
 import Reglages from './Reglages'
 import DocView from './DocView'
 import RappelAbonnement from './RappelAbonnement'
+import Comptes from './Comptes'
+import { PayContext, PayDialog, PayPicker } from './Paiement'
 
 const TABS = [
   ['dash', 'Accueil', LayoutDashboard],
   ['res', 'Réservations', CalendarPlus],
+  ['cpt', 'Comptes', PiggyBank],
   ['pro', 'Proformas', FileText],
   ['cli', 'Clients', Users],
   ['dep', 'Dépenses', Receipt],
@@ -24,7 +27,7 @@ const TABS = [
 ]
 
 // Pages de tous les jours (menu du bas) et pages plus rares (rangées dans « Plus »)
-const MAIN_IDS = ['dash', 'res', 'cli']
+const MAIN_IDS = ['dash', 'res', 'cpt']
 const MAIN = TABS.filter(([id]) => MAIN_IDS.includes(id))
 const OTHER = TABS.filter(([id]) => !MAIN_IDS.includes(id))
 
@@ -74,6 +77,9 @@ function Shell() {
   const [tab, setTab] = useState('dash')
   const [more, setMore] = useState(false) // feuille « Plus » du menu du bas
   const [doc, setDoc] = useState(null)
+  const [payFor, setPayFor] = useState(null) // réservation dont on encaisse un paiement
+  const [fab, setFab] = useState(false) // menu du bouton « + »
+  const [picker, setPicker] = useState(false) // choix de la réservation qui paie
   const [loadErr, setLoadErr] = useState('')
   const [newReq, setNewReq] = useState(null) // demande de nouvelle réservation depuis l'accueil : { date }
   const [focusId, setFocusId] = useState(null) // réservation à montrer dans la page Réservations
@@ -148,17 +154,25 @@ function Shell() {
   }
 
   const page = {
-    dash: <Dashboard data={data} reload={reload} goNew={goNew} goBooking={goBooking} />,
+    dash: <Dashboard data={data} info={info} reload={reload} goNew={goNew} goBooking={goBooking} />,
     res: <Bookings data={data} reload={reload} openDoc={setDoc} startNew={newReq} onStarted={() => setNewReq(null)} goPro={() => setTab('pro')} focusId={focusId} onFocused={() => setFocusId(null)} />,
     pro: <Proformas data={data} reload={reload} openDoc={setDoc} goNew={goNew} />,
     cli: <Clients data={data} openDoc={setDoc} reload={reload} />,
     dep: <Expenses data={data} reload={reload} />,
+    cpt: <Comptes data={data} />,
     cou: <Courtiers data={data} reload={reload} />,
     set: <Reglages data={data} info={info} reload={reload} />,
   }[tab]
 
+  // Bouton « + » : les trois choses qu'on enregistre le plus souvent
+  const FAB = [
+    ['Nouvelle réservation', CalendarPlus, () => goNew()],
+    ['Dépense', Receipt, () => { setTab('dep'); window.scrollTo({ top: 0 }) }],
+    ['Paiement reçu', Banknote, () => setPicker(true)],
+  ]
+
   return (
-    <>
+    <PayContext.Provider value={setPayFor}>
       {doc && <DocView doc={doc} info={info} onClose={() => setDoc(null)} />}
       <div className={`min-h-screen bg-slate-100 text-slate-900 ${doc ? 'hidden' : ''}`}>
         {/* Grand écran : menu à gauche */}
@@ -269,7 +283,23 @@ function Shell() {
           </div>
         </nav>
       </div>
-    </>
+      {!doc && (
+        <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-[46] flex flex-col items-end gap-2 lg:bottom-8 lg:right-8">
+          {fab && FAB.map(([label, Icon, go]) => (
+            <button key={label} type="button" onClick={() => { setFab(false); setMore(false); go() }}
+              className="flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-lg ring-1 ring-slate-200 hover:bg-salam-50">
+              <Icon size={18} className="text-salam-700" /> {label}
+            </button>
+          ))}
+          <button type="button" onClick={() => setFab(!fab)} aria-label={fab ? 'Fermer le menu' : 'Ajouter : réservation, dépense ou paiement'} aria-expanded={fab}
+            className="grid h-14 w-14 place-items-center rounded-full bg-salam-700 text-white shadow-xl hover:bg-salam-800">
+            {fab ? <X size={26} /> : <Plus size={28} />}
+          </button>
+        </div>
+      )}
+      {picker && <PayPicker bookings={data.bookings} onClose={() => setPicker(false)} />}
+      {payFor && <PayDialog b={payFor} onClose={() => setPayFor(null)} reload={reload} />}
+    </PayContext.Provider>
   )
 }
 
