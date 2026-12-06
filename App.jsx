@@ -77,7 +77,7 @@ function Shell() {
   const [loadErr, setLoadErr] = useState('')
   const [newReq, setNewReq] = useState(null) // demande de nouvelle réservation depuis l'accueil : { date }
   const [focusId, setFocusId] = useState(null) // réservation à montrer dans la page Réservations
-  const [data, setData] = useState({ units: [], clients: [], bookings: [], expenses: [], brokers: [], brokersAll: [], archivedIds: [], proformas: [], settings: {} })
+  const [data, setData] = useState({ units: [], clients: [], bookings: [], expenses: [], payments: null, brokers: [], brokersAll: [], archivedIds: [], proformas: [], settings: {} })
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -94,11 +94,13 @@ function Shell() {
       supabase.from('settings').select('*'),
       supabase.from('brokers').select('*').order('name'),
       supabase.from('proformas').select('*').order('created_at', { ascending: false }),
+      supabase.from('payments').select('*').order('created_at', { ascending: false }),
     ])
 
-    const failed = res.find((r) => r.error)
+    // Le journal des paiements est à part : s'il n'est pas encore installé, le reste de l'app marche quand même
+    const failed = res.slice(0, 7).find((r) => r.error)
     setLoadErr(failed ? `Chargement impossible : ${failed.error.message}` : '')
-    const [u, c, b, e, s, br, pf] = res
+    const [u, c, b, e, s, br, pf, pay] = res
     let archived = []
     try { const v = JSON.parse((s.data ?? []).find((r) => r.key === 'brokers_archived')?.value || '[]'); if (Array.isArray(v)) archived = v.map(Number) } catch { /* liste illisible : on ignore */ }
     setData({
@@ -107,6 +109,8 @@ function Shell() {
       // Nom du courtier ajouté à chaque réservation (sert à afficher « Bloqué par … »)
       bookings: (b.data ?? []).map((x) => ({ ...x, broker_name: (br.data ?? []).find((y) => y.id === x.broker_id)?.name ?? null })),
       expenses: e.data ?? [],
+      // null = table « payments » pas encore créée (voir paiements.sql)
+      payments: pay.error ? null : pay.data ?? [],
       // Courtiers retirés de la liste : cachés des choix, mais gardés avec leur historique
       brokers: (br.data ?? []).filter((x) => !archived.includes(x.id)),
       brokersAll: br.data ?? [],
@@ -127,7 +131,7 @@ function Shell() {
   if (session === undefined) return null
   if (!session) return <Login />
 
-  const info = { ...GIE, ...Object.fromEntries(Object.entries(data.settings).filter(([k, v]) => v && k !== 'brokers_archived')) }
+  const info = { ...GIE, ...Object.fromEntries(Object.entries(data.settings).filter(([k, v]) => v && k !== 'brokers_archived' && k !== 'caisse_debut')) }
 
   // Ouvre la page Réservations avec le formulaire de nouvelle réservation (date facultative)
   const goNew = (date, extra) => {

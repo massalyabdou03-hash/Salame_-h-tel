@@ -11,6 +11,7 @@ import QuickBooking from './QuickBooking'
 import { UnitSheet } from './UnitSheet'
 import { longDate } from './calendar'
 import { useStayActions, dakarDay, dakarDate, dakarTime } from './stay'
+import Caisse from './Caisse'
 
 const BADGE = { occupe: 'bg-red-100 text-red-800', disponible: 'bg-emerald-100 text-emerald-800', maintenance: 'bg-amber-100 text-amber-800' }
 const LABEL = { occupe: 'Occupé', disponible: 'Libre', maintenance: 'En maintenance' }
@@ -337,6 +338,8 @@ export default function Dashboard({ data, reload, goNew, goBooking }) {
           />
         </Modal>
       )}
+
+      <Caisse payments={data.payments} bookings={bookings} expenses={expenses} start={data.settings?.caisse_debut} />
 
       <Section title="Aujourd'hui" hint="Qui arrive, qui part et qui est déjà sur place.">
         <DayPanel bookings={bookings} day={t} onArrive={arrive} onLeave={leave} />
